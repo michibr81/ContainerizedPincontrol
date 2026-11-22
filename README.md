@@ -38,8 +38,38 @@ sudo docker run --device /dev/gpiomem -it pintestimage bash
 ```
 The `-it` parameter just gives bash access in the running container. Other options may be more reasonable for running in production.
 
+### MQTT authentication
+
+If the broker requires authentication (the subscriber logs `result code 5` = not authorized), provide credentials:
+
+- `MQTT_USER` via a `.env` file next to `docker-compose.yml` (see `.env.example`), and
+- the password via a **compose secret**: `docker-compose.yml` mounts the host file `/home/michael/sec/mqtt_pincontrol_pw` read-only at `/run/secrets/mqtt_password` in the container.
+
+`gpioByMQTT.py` resolves the password with precedence: `-w` CLI arg > `MQTT_PASSWORD` env var > `/run/secrets/mqtt_password` file.
+
+### Networking
+
+The `pincontrol` service joins the external network `mqtt_network` so Docker's DNS can resolve the existing `mqtt-broker` container (the `-S "mqtt-broker"` argument of `gpioByMQTT.py`). If your broker runs on a different network, adjust the `networks:` section accordingly.
+
 Sources:
 - <https://stackoverflow.com/questions/53094979/how-to-enable-wiringpi-gpio-control-inside-a-docker-container>
 - <https://stackoverflow.com/questions/30059784/docker-access-to-raspberry-pi-gpio-pins>
 
 
+## Deployment
+
+```sh
+rsync -avz --delete \
+  --exclude='.git/' \
+  --exclude='.vscode/' \
+  --exclude='__pycache__/' \
+  --exclude='.env' \
+  ./ raspi4:~/pincontrol/
+```
+
+
+## Test
+
+```sh
+mosquitto_pub --h "MBraspi4" -p 1883 -u "pincontrol" -P "$(cat /home/michael/sec/mqtt_pincontrol_pw)" -t "MBR/automation/shutters" -m "OfficeShutterHalfDown"
+```

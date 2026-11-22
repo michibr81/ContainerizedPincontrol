@@ -1,11 +1,25 @@
-version: "3.8"
+#version: "3.8"
 name: pincontrol
 services:  
   pincontrol:
     build:
      context: .
-    network_mode: "host"
-    volumes:
+    devices:
      - /dev/gpiomem
     privileged: true
     restart: always
+    environment:
+      - MQTT_USER=pincontrol
+    secrets:
+      - mqtt_password
+    networks:
+      - mqtt_network
+
+networks:
+  mqtt_network:
+    name: mqtt_network
+    external: true
+
+secrets:
+  mqtt_password:
+    file: ~/sec/mqtt_pincontrol_pw

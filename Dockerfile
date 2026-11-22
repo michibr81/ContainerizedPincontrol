@@ -9,5 +9,5 @@ ADD shutterConfiguration.json /home
 ADD gpioByMQTT.py /home
 ADD gpioByJson.py /home
 
-CMD python3 /home/gpioByMQTT.py -d False -p "MBR/automation/shutters" -j "shutterConfiguration.json"
+CMD python3 /home/gpioByMQTT.py -d False -S "mqtt-broker" -p "MBR/automation/shutters" -j "shutterConfiguration.json"
 #ADD gpioByJson.py /home
