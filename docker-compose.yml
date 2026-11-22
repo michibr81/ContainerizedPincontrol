@@ -2,6 +2,7 @@
 name: pincontrol
 services:  
   pincontrol:
+    container_name: pincontrol
     build:
      context: .
     devices:
