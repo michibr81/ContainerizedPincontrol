@@ -1,4 +1,3 @@
-#version: "3.8"
 name: pincontrol
 services:  
   pincontrol:
@@ -7,10 +6,14 @@ services:
      context: .
     devices:
      - /dev/gpiomem
-    privileged: true
+    volumes:
+      # RPi.GPIO detects the board at import time via /proc/device-tree via the
+      # "Hardware:" line in /proc/cpuinfo. 
+      - ./rpi-cpuinfo:/proc/cpuinfo:ro
+
     restart: always
     environment:
-      - MQTT_USER=pincontrol
+      - MQTT_USER=${MQTT_USER:-pincontrol}
     secrets:
       - mqtt_password
     networks:

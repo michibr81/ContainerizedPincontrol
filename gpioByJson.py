@@ -31,6 +31,7 @@ class gpioByJson:
 
             print("configure board/pins")
             if not self.dryRun:
+                GPIO.setwarnings(False)   # silence "channel already in use" on re-setup
                 GPIO.setmode(GPIO.BOARD)
 
             print("locking pins...")
@@ -40,7 +41,7 @@ class gpioByJson:
             self.init(self.pins)
 
             self.allPins = self.lockingPins + self.pins
-            initialized = False
+            self.initialized = True
 
 
     def init(self,pinGroup):

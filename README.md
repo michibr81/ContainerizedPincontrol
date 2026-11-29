@@ -26,52 +26,54 @@ The line
 CMD python3 /home/gpioByMQTT.py -d False -p "MBR/automation/shutters" -j "shutterConfiguration.json"
 ```
 
-runs [gpioByMQTT.py](gpioByMQTT.py) given a specific topic and conifguration. MQTT-Settings are left default. 
-
-```py
-    parser.add_argument('-S','--SERVER', metavar='Name or IP', required=False, default="0.0.0.0",help='the mqtt server to publish')
-    parser.add_argument('-P','--PORT', metavar='Port', required=False,default=1883, help='the port to publish to')
-    parser.add_argument('-p','--path', metavar='path', required=True, help='the mqttt path to publish')
-    parser.add_argument('-d','--dryrun', metavar='True or False', required=False, default=True, help='set to False to run in production mode')
-    parser.add_argument('-j','--jsonconfig', metavar='CONFIGFILE', required=True, default=True, help='the path to the pin configuration file')
-    parser.add_argument('-u','--user', metavar='USERNAME', required=False, default='', help='the name of the mqtt user')
-    parser.add_argument('-pw','--password', metavar='PASSWORDFILE', required=False, default='', help='the path to the mqtt passsword file') 
-```
-
-> It's mandatory to build the image directly on Raspberry Pi to ensure it is working on that architecture. The build command itself can be performed as usually in the folder where the Dockerfile is located.
+runs [gpioByMQTT.py](gpioByMQTT.py) given a specific topic and conifguration. 
 
 
-### [docker-compose.yml]()
+Look at the `import argparse....` in [gpioByMQTT.py](gpioByMQTT.py) 
+for mor Settings
+
+
+### [docker-compose.yml](docker-compose.yml)
 
 For ensuring availability of the host-raspberrypi pins 
 its neccessary to give privileged access:
 
-```yaml
-volumes:
-     - /dev/gpiomem
-    privileged: true
-```
 For secure access to mqtt-password an docker-compose secret is used. 
 
-## Sources
+### GPIO in a non-privileged container (Pi Zero/2/3/4)
 
-### MQTT authentication
+`RPi.GPIO` checks the board at *import* time: it 
+reads `/proc/device-tree/system/linux,revision`, and if that 
+is unavailable (in non-privileged containers `/sys/firmware` 
+is masked, and `/proc/device-tree` symlinks into it) 
+it falls back to the `Hardware : BCMxxxx` line in `/proc/cpuinfo`. 
+If the running kernel does not expose that line, 
+the import fails with `RuntimeError: This module can only be run on a Raspberry Pi!`.
 
-If the broker requires authentication (the subscriber logs `result code 5` = not authorized), provide credentials:
+To run without `privileged: true` is to provide an cpuinfo file 
+cretad on the specific raspberry pi and mount it into the container:
 
-- `MQTT_USER` via a `.env` file next to `docker-compose.yml` (see `.env.example`), and
-- the password via a **compose secret**: `docker-compose.yml` mounts the host file `/home/michael/sec/mqtt_pincontrol_pw` read-only at `/run/secrets/mqtt_password` in the container.
+```yaml
+    devices:
+      - /dev/gpiomem
+    volumes:
+      - ./rpi-cpuinfo:/proc/cpuinfo:ro
+```
 
-`gpioByMQTT.py` resolves the password with precedence: `-w` CLI arg > `MQTT_PASSWORD` env var > `/run/secrets/mqtt_password` file.
+Regenerate `rpi-cpuinfo` on the Pi to match the actual board:
+
+```bash
+rev=$(od -An -tx1 /proc/device-tree/system/linux,revision | tr -d ' \n'); rev=${rev#00}
+hw=$(tr '\0' '\n' < /proc/device-tree/compatible | grep -o 'bcm[0-9]\{4\}' | head -1 | tr 'a-z' 'A-Z')
+printf 'Hardware\t: %s\nRevision\t: %s\nModel\t\t: %s\n' "$hw" "$rev" "$(cat /proc/device-tree/model)" > rpi-cpuinfo
+```
+
 
 ### Networking
 
-The `pincontrol` service joins the external network `mqtt_network` so Docker's DNS can resolve the existing `mqtt-broker` container (the `-S "mqtt-broker"` argument of `gpioByMQTT.py`). If your broker runs on a different network, adjust the `networks:` section accordingly.
+The `pincontrol` service joins the external network `mqtt_network` 
+so Docker's DNS can resolve the existing `mqtt-broker` container.
 
-Sources:
-- <https://stackoverflow.com/questions/53094979/how-to-enable-wiringpi-gpio-control-inside-a-docker-container>
-- <https://stackoverflow.com/questions/30059784/docker-access-to-raspberry-pi-gpio-pins>
-- <https://docs.docker.com/compose/use-secrets/>
 
 
 ## Deployment
@@ -89,5 +91,10 @@ rsync -avz --delete \
 ## Test
 
 ```sh
-mosquitto_pub --h "MBraspi4" -p 1883 -u "pincontrol" -P "$(cat /home/michael/sec/mqtt_pincontrol_pw)" -t "MBR/automation/shutters" -m "OfficeShutterHalfDown"
+mosquitto_pub --h "MBraspi4" -p 1883 -u "pincontrol" -P "$(cat ~/sec/mqtt_pincontrol_pw)" -t "MBR/automation/shutters" -m "OfficeShutterHalfUp"
 ```
+
+## Sources
+- <https://stackoverflow.com/questions/53094979/how-to-enable-wiringpi-gpio-control-inside-a-docker-container>
+- <https://stackoverflow.com/questions/30059784/docker-access-to-raspberry-pi-gpio-pins>
+- <https://docs.docker.com/compose/use-secrets/>
